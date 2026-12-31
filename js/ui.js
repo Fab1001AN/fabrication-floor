@@ -39,7 +39,7 @@
       + Object.entries(F.STATES).map(([v, t]) => `<button id="b-${u.id}-${k}-${v}" data-a="${act}" data-id="${u.id}" data-k="${k}" data-v="${v}" aria-pressed="${u.parts[k] === v}" ${locked ? 'disabled' : ''}>${t}</button>`).join('') + '</div></div>').join('') + '</section>').join('');
 
   // ---- screens ----
-  const login = () => `<div class="login"><div class="l"><h1>Fabrication floor</h1><p>See every unit in the shop, what is done and what is next.</p></div><div class="r"><h2>Which supervisor is working?</h2>${S.users.map(u => `<button id="in-${u.id}" data-a="signin" data-id="${u.id}"><span>${esc(u.name)}</span></button>`).join('')}<p class="soft small">Your changes are recorded under the name you pick.</p></div></div>`;
+  const login = () => `<div class="login"><div class="l"><h1>Fabrication Floor</h1><p>See every unit in the shop, what is done and what is next.</p></div><div class="r"><h2>Which supervisor is working?</h2>${S.users.map(u => `<button id="in-${u.id}" data-a="signin" data-id="${u.id}"><span>${esc(u.name)}</span></button>`).join('')}<p class="soft small">Your changes are recorded under the name you pick.</p></div></div>`;
 
   const setup = () => { const P = S.picked ??= Object.fromEntries(S.units.filter(u => u.sample).map(u => [u.id, structuredClone(u.sample.parts)])), n = Object.keys(P).length;
     if (step === 1) return `<div class="bar"><div><h1>Which units are you working on?</h1><p class="soft">First-time setup. Tick everything already on the floor. In this test, five units are ticked as an example.</p></div></div>`
@@ -61,7 +61,7 @@
     <div class="end"><div class="row">${tag(u)}${s === 'done' ? '' : due(u)}</div>${u.hold && s === 'hold' ? `<p class="small">${esc(u.hold.reason)}</p>` : ''}<div><div class="meterline"><span class="soft small">${u.kind ? F.KINDS[u.kind] : ''}</span><span class="pc">${n}%</span></div>${bar(n, name(u) + ' progress', s)}</div>
     ${s === 'new' && can('fabricator') ? `<button id="s-${u.id}" data-a="start1" data-id="${u.id}">Start this job</button>` : ''}</div></article>`; };
   const cards = () => { const l = found(); return l.length ? l.map(card).join('') : `<p class="card" style="grid-column:1/-1">No units here${q ? ' match your search' : ''}.</p>`; };
-  const floor = () => `<div class="bar"><h1>Fabrication floor</h1>${can('fabricator') ? '<button class="go" id="startjob" data-a="startlist">Start a job</button>' : ''}</div>
+  const floor = () => `<div class="bar"><h1>Fabrication Floor</h1>${can('fabricator') ? '<button class="go" id="startjob" data-a="startlist">Start a job</button>' : ''}</div>
     <div class="tabs">${Object.entries(TABS).map(([k, [l, f]]) => `<button id="t-${k}" data-a="tab" data-v="${k}" aria-pressed="${tab === k}">${l} <b>${S.units.filter(f).length}</b></button>`).join('')}</div>
     <div class="bar"><input class="find" id="q" type="search" placeholder="Search job, unit or customer" aria-label="Search units" value="${esc(q)}">${key()}</div><div class="grid" id="cards">${cards()}</div>`;
 
@@ -103,7 +103,7 @@
       const page = first ? setup() : u ? unitPage(u) : r === 'jobs' ? jobs() : r === 'log' ? logPage() : r === 'weights' && can('manager') ? weights() : floor(), on = u ? '' : ['jobs', 'log', 'weights'].includes(r) ? r : 'floor';
       const link = (h, t) => `<a href="#${h}" ${on === h ? 'aria-current="page"' : ''}>${t}</a>`;
       app.innerHTML = `<div class="demo"><div class="wrap"><span>Test version: sample data, saved in this browser only.</span><span class="row">${first || !can('fabricator') ? '' : '<button id="ask" data-a="askagain">Show the daily question</button>'}<button id="reset" data-a="reset">Reset test data</button></span></div></div>
-        <header><div class="wrap"><a class="brand" href="#floor">Fabrication floor</a><nav>${first ? '' : link('floor', 'Floor') + link('jobs', 'Job board') + link('log', 'Change log') + (can('manager') ? link('weights', 'Settings') : '')}</nav><div class="who"><span>${esc(me().name)}</span><button id="out" data-a="signout">Switch user</button></div></div></header><main class="wrap stackv">${page}</main>`; }
+        <header><div class="wrap"><a class="brand" href="#floor">Fabrication Floor</a><nav>${first ? '' : link('floor', 'Floor') + link('jobs', 'Job board') + link('log', 'Change log') + (can('manager') ? link('weights', 'Settings') : '')}</nav><div class="who"><span>${esc(me().name)}</span><button id="out" data-a="signout">Switch user</button></div></div></header><main class="wrap stackv">${page}</main>`; }
     open.forEach(i => { const d = i && document.getElementById(i); if (d) d.open = true; });
     if (keep) document.getElementById(keep)?.focus({ preventScroll: true });
     if ($('#sum-unit')) sums();
