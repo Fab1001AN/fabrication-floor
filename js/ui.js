@@ -73,6 +73,7 @@
       ${s === 'wip' && can('fabricator') ? `<button id="hold" data-a="hold" data-id="${u.id}">Put on hold</button>` : ''}${s === 'done' && can('lead') ? `<button id="reopen" data-a="reopen" data-id="${u.id}">Reopen unit</button>` : ''}
       ${u.reopened && n === 100 && can('lead') ? `<button class="go" id="close" data-a="close" data-id="${u.id}">Mark complete again</button>` : ''}</div></section>
       ${s === 'hold' ? `<div class="alert bar"><div><b>On hold: ${esc(u.hold.reason)}</b>${u.hold.note ? `<p>${esc(u.hold.note)}</p>` : ''}</div>${can('fabricator') ? `<button id="resume" data-a="resume" data-id="${u.id}">Resume work</button>` : ''}</div>` : ''}
+      ${F.idle(u, S.settings) && can('fabricator') ? `<section class="card bar" id="idle"><div><h2>No progress recorded yet</h2><p class="soft">Update each part that is in progress or complete. If this job was started in error, return it to Not started.</p></div><button data-a="unstart" data-id="${u.id}" id="unstart">Return to Not started</button></section>` : ''}
       ${u.kind ? `<div class="cols"><div class="stackv">${rows(u, 'part', locked)}${locked ? '' : `<p class="soft small">Tap Done only when every process under the part is finished; until then it is WIP and counts ${S.settings.partial}%. Tap a selected button again to clear it. N/A parts are left out of the percentage.</p>`}</div>
         <div class="stackv"><section class="card">${draw(u.kind, u.parts, true)}${key()}</section>
         <section class="card"><div class="meterline"><h2>Details</h2>${can('lead') ? `<button id="chk" data-a="kind" data-id="${u.id}">Change</button>` : ''}</div><dl><dt>Building</dt><dd>${F.KINDS[u.kind]}</dd><dt>Type</dt><dd>${esc(u.type)}</dd><dt>Due</dt><dd>${u.due ? date(u.due) : 'Not set'}</dd></dl></section>
@@ -93,7 +94,7 @@
   const wt = (k, label, v) => `<label class="wrow"><span>${label}</span><input type="number" id="w-${k}" name="${k}" min="1" max="100" step="1" required value="${v}"></label>`;
   const weights = () => { const w = S.settings; return `<h1>Settings</h1><form class="card" data-f="people"><h2>Supervisors</h2><p class="soft">These names appear on the front page. Clear a name to remove it. Earlier entries in the change log keep the name they were made under.</p><div class="two">${sups().map((u, i) => `<label>Supervisor ${i + 1}<input id="sup-${u.id}" name="${u.id}" maxlength="40" autocomplete="off" value="${esc(u.name)}"></label>`).join('')}<label>Add another (optional)<input id="sup-new" name="new" maxlength="40" autocomplete="off"></label></div><p class="err" id="perr"></p><button class="go" id="psave">Save names</button></form><div><h2>Part weights</h2><p class="soft">How much each part counts toward a unit’s percentage. Each list must add up to 100.</p></div><form class="stackv" data-f="weights"><div class="two">
     ${['unit', 'curb'].map(g => `<section class="card"><div class="meterline"><h2>${g === 'unit' ? 'Unit' : 'Roof curb'}</h2><b id="sum-${g}"></b></div>${F.PARTS[g].map(([k, l]) => wt(k, l, w.w[k])).join('')}</section>`).join('')}</div>
-    <section class="card"><h2>Other settings</h2>${wt('partial', 'Credit for WIP (%)', w.partial)}${wt('curbShare', 'Curb’s share of a Unit + roof curb (%)', w.curbShare)}</section><p class="err" id="werr"></p><div class="row"><button class="go" id="wsave">Save weights</button><button type="button" id="wdef" data-a="defaults">Use starting values</button></div></form>
+    <section class="card"><h2>Other settings</h2>${wt('partial', 'Credit for WIP (%)', w.partial)}${wt('curbShare', 'Curb’s share of a Unit + roof curb (%)', w.curbShare)}<label class="wrow" style="grid-template-columns:minmax(0,1fr) 150px"><span>Shift end (when jobs without progress are checked)</span><input type="time" id="shiftend" name="shiftEnd" required value="${w.shiftEnd}"></label></section><p class="err" id="werr"></p><div class="row"><button class="go" id="wsave">Save weights</button><button type="button" id="wdef" data-a="defaults">Use starting values</button></div></form>
     <details class="card"><summary>For the developer: data sent to the main software</summary><p class="soft">One record per unit. This is an example from ${esc(name(S.units[0]))}.</p><pre id="json">${esc(JSON.stringify(F.summary(S.units[0], proj(S.units[0]), w), null, 2))}</pre><button id="copy" data-a="copy">Copy example</button></details>`; };
 
   const route = () => location.hash.slice(1) || 'floor';
@@ -103,7 +104,7 @@
     else { const r = route(), u = r.startsWith('unit-') && unit(r.slice(5)), first = !S.setup && can('fabricator');
       const page = r === 'weights' && can('admin') ? weights() : first ? setup() : u ? unitPage(u) : r === 'jobs' ? jobs() : r === 'log' ? logPage() : floor(), on = u ? '' : ['jobs', 'log'].includes(r) || (r === 'weights' && can('admin')) ? r : 'floor';
       const link = (h, t) => `<a href="#${h}" ${on === h ? 'aria-current="page"' : ''}>${t}</a>`;
-      app.innerHTML = `<div class="demo"><div class="wrap"><span>Test version: sample data, saved in this browser only.</span><span class="row">${first || !can('fabricator') ? '' : '<button id="ask" data-a="askagain">Show the daily question</button>'}<button id="reset" data-a="reset">Reset test data</button></span></div></div>
+      app.innerHTML = `<div class="demo"><div class="wrap"><span>Test version: sample data, saved in this browser only.</span><span class="row">${first || !can('fabricator') ? '' : '<button id="ask" data-a="askagain">Show the daily question</button><button id="askidle" data-a="testidle">Show the shift-end check</button>'}<button id="reset" data-a="reset">Reset test data</button></span></div></div>
         <header><div class="wrap"><a class="brand" href="#floor">Fabrication Floor</a><nav>${first ? (can('admin') ? link('floor', 'First-time setup') : '') : link('floor', 'Floor') + link('jobs', 'Job board') + link('log', 'Change log')}${can('admin') ? link('weights', 'Settings') : ''}</nav><div class="who"><span>${esc(me().name)}${can('admin') ? ' (Admin)' : ''}</span><button id="out" data-a="signout">Switch user</button></div></div></header><main class="wrap stackv">${page}</main>`; }
     open.forEach(i => { const d = i && document.getElementById(i); if (d) d.open = true; });
     if (keep) document.getElementById(keep)?.focus({ preventScroll: true });
@@ -114,7 +115,9 @@
 
   // ---- dialogs ----
   const D = {
-    daily: () => `<h2 id="dlgt">Did you start any new job today, ${esc(me().name)}?</h2><p class="bigq soft">Pick Yes to choose it from the job list.</p><div class="row" style="margin-top:20px"><button class="go" id="yes" data-a="dailyyes">Yes, choose jobs</button><button id="no" data-a="dailyno">No, show my work in process</button></div>`,
+    daily: () => `<h2 id="dlgt">Good day, ${esc(me().name)}. Has fabrication started on any new jobs today?</h2><p class="bigq soft">Select Yes to choose the jobs from the project list.</p><div class="row" style="margin-top:20px"><button class="go" id="yes" data-a="dailyyes">Yes, select jobs</button><button id="no" data-a="dailyno">No, continue with current work</button></div>`,
+    idle: id => { const u = unit(id), n = S.units.filter(x => F.checkDue(x, S.settings)).length; return `<h2 id="dlgt">Shift-end check: ${esc(name(u))}</h2><p class="bigq">This job is marked as started, but no part has been updated. Please confirm its status.</p><p class="soft">${esc(proj(u).name)}${u.kind ? ', ' + F.KINDS[u.kind].toLowerCase() : ''}${n > 1 ? `. ${n} jobs need confirmation.` : ''}</p>
+      <div class="form" style="margin-top:20px;gap:10px"><button class="go" id="iyes" data-a="idleyes" data-id="${id}">Work has started. Update part status</button><button id="ino" data-a="idleno" data-id="${id}">Started in error. Return to Not started</button><button id="ilater" data-a="idlelater" data-id="${id}">Remind me at the next shift end</button></div>`; },
     list: () => { const us = S.units.filter(u => stat(u) === 'new'); return `<h2 id="dlgt">Start a job</h2>${us.length ? `<form data-f="list"><input id="lq" type="search" placeholder="Search job or unit" aria-label="Search jobs"><div style="margin-top:12px">${us.map(u => `<div class="lr" data-t="${esc((name(u) + ' ' + proj(u).name).toLowerCase())}">${pickrow(u, false, 'lpick')}${u.kind ? '' : `<label class="kindsel" id="ks-${u.id}" hidden>What is being built?<select id="kv-${u.id}"><option value="">Choose one</option>${Object.entries(F.KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>`}</div>`).join('')}</div><p class="err" id="derr"></p><div class="bar"><button type="button" id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok">Start selected</button></div></form>` : '<p>Every job on the board has been started.</p><div class="bar"><button id="dx" data-a="closedlg">Close</button></div>'}`; },
     hold: id => `<h2 id="dlgt">Put ${esc(name(unit(id)))} on hold</h2><form class="form" data-f="hold" data-id="${id}"><label>Reason<select id="hr" name="reason">${F.HOLDS.map(h => `<option>${h}</option>`).join('')}</select></label><label>Note (optional)<textarea id="hn" name="note" maxlength="300"></textarea></label><div class="bar"><button type="button" id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok">Put on hold</button></div></form>`,
     kind: id => `<h2 id="dlgt">What is being built?</h2><p class="soft">Marks already made are kept if you switch back.</p><div style="margin-top:14px">${kinds(unit(id).kind, 'setunitkind', id)}</div><div class="bar"><button id="dx" data-a="closedlg">Cancel</button></div>`,
@@ -124,15 +127,18 @@
   };
   const show = (n, id) => { dialog = [n, id]; dlg.innerHTML = D[n](id); if (!dlg.open) dlg.showModal(); };
   const hide = () => { dialog = null; if (dlg.open) dlg.close(); };
-  dlg.addEventListener('close', () => { dialog = null; });
+  // Closing with Escape counts as "later", so the same question does not come straight back
+  dlg.addEventListener('close', () => { if (dialog?.[0] === 'idle') unit(dialog[1]).check = F.nextCheck(S.settings); if (dialog?.[0] === 'daily') S.asked[S.me] = F.today(); if (dialog) save(); dialog = null; });
   const toast = (text, before) => { clearTimeout(toastTimer); undo = before || null; toastEl.innerHTML = `<span>${esc(text)}</span>${before ? '<button data-a="undo" id="undo">Undo</button>' : ''}`; toastTimer = setTimeout(() => { toastEl.innerHTML = ''; undo = null; }, before ? 8000 : 4000); };
 
   // ---- changes ----
-  const start = u => { if (u.started) return; u.started = true; log(u, 'Job started'); };
+  const start = u => { if (u.started) return; u.started = true; u.check = F.nextCheck(S.settings); log(u, 'Job started'); };
+  const unstart = u => { const b = structuredClone(u); u.started = false; u.check = null; log(u, 'Returned to Not started (started in error)'); return b; };
   const settle = u => { if (pct(u) === 100) { u.finished = F.today(); u.hold = null; u.reopened = false; log(u, 'Fabrication complete'); return true; } u.finished = null; return false; };
   const setKind = (u, k) => { const was = pct(u) === 100; if (u.kind === k) return; u.kind = k; log(u, 'Building: ' + F.KINDS[k]); if (pct(u) === 100 && !was) settle(u); else if (pct(u) !== 100) u.finished = null; };
   const errAt = m => { $('#derr').textContent = m; };
-  const greet = () => { if (S.setup && me()?.role === 'lead' && S.asked[S.me] !== F.today()) show('daily'); };
+  const nextIdle = () => { const u = S.units.find(x => F.checkDue(x, S.settings)); if (u) show('idle', u.id); return !!u; };
+  const greet = () => { if (!S.setup || me()?.role !== 'lead' || dlg.open) return; if (!nextIdle() && S.asked[S.me] !== F.today()) show('daily'); };
 
   const A = {
     signin: d => { S.me = d.id; S.day = F.today(); tab = 'all'; q = ''; step = 1; done(); scrollTo(0, 0); greet(); },
@@ -140,7 +146,7 @@
     step: d => { step = +d.v; done(); scrollTo(0, 0); },
     setpart: d => { const P = S.picked[d.id]; if (P[d.k] === d.v) delete P[d.k]; else P[d.k] = d.v; done(); },
     setkind: d => { unit(d.id).kind = d.v; done(); },
-    setupdone: () => { for (const [id, parts] of Object.entries(S.picked)) { const u = unit(id); u.parts = parts; u.by = Object.fromEntries(Object.keys(parts).map(k => [k, me().name])); u.started = true; log(u, 'Added in first-time setup'); if (!settle(u)) u.hold = u.sample?.hold || null; }
+    setupdone: () => { for (const [id, parts] of Object.entries(S.picked)) { const u = unit(id); u.parts = parts; u.by = Object.fromEntries(Object.keys(parts).map(k => [k, me().name])); u.started = true; u.check = F.nextCheck(S.settings); log(u, 'Added in first-time setup'); if (!settle(u)) u.hold = u.sample?.hold || null; }
       S.setup = true; S.picked = null; S.asked[S.me] = F.today(); location.hash = 'floor'; done(); scrollTo(0, 0); toast('Setup finished. This is your fabrication floor.'); },
     tab: d => { tab = d.v; render(); },
     startlist: () => show('list'),
@@ -155,6 +161,11 @@
     close: d => { const u = unit(d.id); settle(u); done(); toast(`${name(u)} fabrication is complete`); },
     setunitkind: d => { const u = unit(d.id), b = structuredClone(u); setKind(u, d.v); hide(); done(); toast(`Building: ${F.KINDS[d.v]}`, b); },
     choose: d => { $('#uk').value = d.v; dlg.querySelectorAll('.kinds button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === d.v)); errAt(''); },
+    idleyes: d => { unit(d.id).check = F.nextCheck(S.settings); hide(); location.hash = 'unit-' + d.id; done(); scrollTo(0, 0); toast('Please update each part that is in progress or complete.'); },
+    idleno: d => { const b = unstart(unit(d.id)); hide(); done(); toast(`${name(unit(d.id))} is back to Not started`, b); greet(); },
+    idlelater: d => { unit(d.id).check = F.nextCheck(S.settings); hide(); done(); greet(); },
+    unstart: d => { const b = unstart(unit(d.id)); done(); toast(`${name(unit(d.id))} is back to Not started`, b); },
+    testidle: () => { const l = S.units.filter(u => F.idle(u, S.settings)); if (!l.length) return toast('Every started job has progress recorded. Start a job without marking a part to see this check.'); show('idle', l[0].id); },
     askagain: () => show('daily'), closedlg: hide,
     dailyyes: () => { S.asked[S.me] = F.today(); save(); show('list'); },
     dailyno: () => { S.asked[S.me] = F.today(); hide(); tab = 'wip'; location.hash = 'floor'; done(); },
@@ -181,8 +192,9 @@
       if (text) log(null, 'Supervisors: ' + text); S.users = [...keep, ...admins]; done(); toast('Names saved'); },
     weights: v => { if (!can('admin')) return; if (!sums()) { $('#werr').textContent = 'Each list must add up to 100 before you can save.'; return; }
       const old = { ...S.settings.w, partial: S.settings.partial, curbShare: S.settings.curbShare }, diff = Object.keys(old).filter(k => old[k] !== +v[k]).map(k => `${{ partial: 'Credit for WIP', curbShare: 'Curb share' }[k] || partName(k)} ${old[k]} to ${+v[k]}`);
+      if (v.shiftEnd !== S.settings.shiftEnd) log(null, `Shift end changed: ${S.settings.shiftEnd} to ${v.shiftEnd}`);
       if (diff.length) log(null, 'Weights changed: ' + diff.join(', '));
-      S.settings = { ...S.settings, partial: +v.partial, curbShare: +v.curbShare, w: Object.fromEntries(Object.keys(S.settings.w).map(k => [k, +v[k]])) }; done(); toast('Settings saved. All percentages are updated.'); },
+      S.settings = { ...S.settings, shiftEnd: v.shiftEnd, partial: +v.partial, curbShare: +v.curbShare, w: Object.fromEntries(Object.keys(S.settings.w).map(k => [k, +v[k]])) }; done(); toast('Settings saved. All percentages are updated.'); },
   };
 
   // ---- events ----
@@ -197,11 +209,13 @@
     if (i === 'lq') dlg.querySelectorAll('.lr').forEach(r => { r.hidden = !r.dataset.t.includes(e.target.value.trim().toLowerCase()); });
     if (i.startsWith('w-')) sums();
     window.claude?.hot?.snapshot?.(() => ({ tab, q, step, dialog, vals: [...document.querySelectorAll('dialog input,dialog select,dialog textarea,[data-f=weights] input,[data-f=people] input')].map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value]) })); });
-  addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+  addEventListener('hashchange', () => { render(); scrollTo(0, 0); if (!route().startsWith('unit-')) greet(); });
+  const idleCheck = () => { if (S.setup && me()?.role === 'lead' && !dlg.open && !document.hidden && S.day === F.today()) nextIdle(); };
+  setInterval(idleCheck, 30000);
 
   // On a new day the front page asks who is working again, so nobody's changes go under yesterday's name
   const newDay = () => { if (!me() || S.day === F.today()) return false; S.me = null; hide(); save(); return true; };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && newDay()) render(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (newDay()) render(); else idleCheck(); });
 
   const boot = d => { if (d?.tab in TABS) { tab = d.tab; q = d.q || ''; step = d.step || 1; } newDay(); render();
     if (d?.dialog && me()) show(...d.dialog); else if (me()) greet();
