@@ -25,6 +25,7 @@ Workshop dashboard for the fabrication stage of custom HVAC units and roof curbs
 Roof curb: Side panels 50, Joints 50 (cutting, bending).
 
 - WIP counts half. Done means every process of that part is finished. N/A parts are left out.
+- The admin can add parts to the Unit or Roof curb list in **Settings**, with a weight and processes. Each list must total exactly 100 or it is not saved. Units already complete get a new part as N/A, so they stay complete.
 - Shift-end check: a started job with no part marked WIP or Done is raised at shift end (3:30 pm by default, set by the admin). The supervisor updates it, returns it to Not started, or is reminded at the next shift end.
 - Unit + roof curb: the curb is 15% of the combined figure.
 - Supervisors run the floor and the job board. Only the admin, PHI, can open **Settings** to change part weights and supervisor names. Each change is recorded with the supervisor's name in the unit's history and the **Change log**. There is no login in this test version; that comes with the main software.

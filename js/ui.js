@@ -26,7 +26,7 @@
     c_side: ['<rect x="62" y="194" width="276" height="44"/>', 'M62 203H338M154 203V238M246 203V238'],
     c_joints: ['<path d="M42 194h18v44H42ZM340 194h18v44h-18Z"/>', 'M51 201v30M349 201v30'] };
   const draw = (kind, parts = {}, tap = false) => { const u = { kind }, g = F.groups(u), box = kind === 'unit' ? '8 18 392 174' : kind === 'curb' ? '34 186 332 58' : '8 18 392 226';
-    return `<svg class="draw" viewBox="${box}" ${tap ? 'role="group" aria-label="Drawing of the unit"' : 'aria-hidden="true"'}>` + g.flatMap(x => F.PARTS[x]).map(([k, label]) => SHAPES[k][0].replace(/^<(\w+)/, `<$1 class="p ${parts[k] || ''}"`).replace('/>', tap ? `><title>${label}: ${F.STATES[parts[k]] || 'Not started'}</title></${SHAPES[k][0].match(/^<(\w+)/)[1]}>` : '/>')
+    return `<svg class="draw" viewBox="${box}" ${tap ? 'role="group" aria-label="Drawing of the unit"' : 'aria-hidden="true"'}>` + g.flatMap(x => F.PARTS[x]).filter(([k]) => SHAPES[k]).map(([k, label]) => SHAPES[k][0].replace(/^<(\w+)/, `<$1 class="p ${parts[k] || ''}"`).replace('/>', tap ? `><title>${label}: ${F.STATES[parts[k]] || 'Not started'}</title></${SHAPES[k][0].match(/^<(\w+)/)[1]}>` : '/>')
       + (SHAPES[k][1] ? `<path class="d" d="${SHAPES[k][1]}"/>` : '')).join('') + '</svg>'; };
   const key = () => '<p class="key">' + [['', 'Not started'], ['part', 'WIP'], ['done', 'Done'], ['na', 'N/A']].map(([c, t]) => `<span><svg class="draw" style="display:inline-block" viewBox="0 0 18 18" aria-hidden="true"><rect class="p ${c}" x="1" y="1" width="16" height="16"/></svg>${t}</span>`).join('') + '</p>';
 
@@ -91,10 +91,14 @@
     return `<div class="bar"><div><h1>Change log</h1><p class="soft">Every change and who made it.</p></div><label>Made by<select id="lw" data-c="who"><option value="">Everyone</option>${names.map(n => `<option ${n === who ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
       <section class="card">${L.length ? `<ul class="log">${L.slice(0, 200).map(x => { const u = x.unit && unit(x.unit); return `<li><b>${esc(x.by)}</b> <span class="soft small">${date(x.on)}</span><br>${u ? `<a href="#unit-${u.id}">${esc(name(u))}</a> ` : ''}${esc(x.text)}</li>`; }).join('')}</ul>${L.length > 200 ? '<p class="soft small">Showing the latest 200.</p>' : ''}` : '<p class="soft">No changes yet.</p>'}</section>`; };
 
-  const wt = (k, label, v) => `<label class="wrow"><span>${label}</span><input type="number" id="w-${k}" name="${k}" min="1" max="100" step="1" required value="${v}"></label>`;
-  const weights = () => { const w = S.settings; return `<h1>Settings</h1><form class="card" data-f="people"><h2>Supervisors</h2><p class="soft">These names appear on the front page. Clear a name to remove it. Earlier entries in the change log keep the name they were made under.</p><div class="two">${sups().map((u, i) => `<label>Supervisor ${i + 1}<input id="sup-${u.id}" name="${u.id}" maxlength="40" autocomplete="off" value="${esc(u.name)}"></label>`).join('')}<label>Add another (optional)<input id="sup-new" name="new" maxlength="40" autocomplete="off"></label></div><p class="err" id="perr"></p><button class="go" id="psave">Save names</button></form><div><h2>Part weights</h2><p class="soft">How much each part counts toward a unit’s percentage. Each list must add up to 100.</p></div><form class="stackv" data-f="weights"><div class="two">
-    ${['unit', 'curb'].map(g => `<section class="card"><div class="meterline"><h2>${g === 'unit' ? 'Unit' : 'Roof curb'}</h2><b id="sum-${g}"></b></div>${F.PARTS[g].map(([k, l]) => wt(k, l, w.w[k])).join('')}</section>`).join('')}</div>
-    <section class="card"><h2>Other settings</h2>${wt('partial', 'Credit for WIP (%)', w.partial)}${wt('curbShare', 'Curb’s share of a Unit + roof curb (%)', w.curbShare)}<label class="wrow" style="grid-template-columns:minmax(0,1fr) 150px"><span>Shift end (when jobs without progress are checked)</span><input type="time" id="shiftend" name="shiftEnd" required value="${w.shiftEnd}"></label></section><p class="err" id="werr"></p><div class="row"><button class="go" id="wsave">Save weights</button><button type="button" id="wdef" data-a="defaults">Use starting values</button></div></form>
+  const wt = (k, label, v) => `<label class="wrow" data-k="${k}"><span>${label}</span><input type="number" id="w-${k}" name="${k}" data-w min="1" max="100" step="1" required value="${v}"></label>`;
+  const GROUP = { unit: 'Unit', curb: 'Roof curb' };
+  const xrow = (g, x, v) => `<div class="wrow xrow" data-k="${x.k}" data-g="${g}" data-x><input id="n-${x.k}" data-n aria-label="Part name" placeholder="Part name" maxlength="40" required autocomplete="off" value="${esc(x.label)}">
+    <input type="number" id="w-${x.k}" data-w aria-label="Weight" placeholder="Weight" min="1" max="100" step="1" required value="${v}">
+    <select id="p-${x.k}" data-p aria-label="Processes"><option value="cut">Cutting, bending</option><option value="foam" ${x.foam ? 'selected' : ''}>Cutting, bending, foaming</option></select><button type="button" id="r-${x.k}" data-a="droppart" data-k="${x.k}">Remove</button></div>`;
+  const weights = () => { const w = S.settings; return `<h1>Settings</h1><form class="card" data-f="people"><h2>Supervisors</h2><p class="soft">These names appear on the front page. Clear a name to remove it. Earlier entries in the change log keep the name they were made under.</p><div class="two">${sups().map((u, i) => `<label>Supervisor ${i + 1}<input id="sup-${u.id}" name="${u.id}" maxlength="40" autocomplete="off" value="${esc(u.name)}"></label>`).join('')}<label>Add another (optional)<input id="sup-new" name="new" maxlength="40" autocomplete="off"></label></div><p class="err" id="perr"></p><button class="go" id="psave">Save names</button></form><div><h2>Part weights</h2><p class="soft">How much each part counts toward a unit’s percentage. You can add your own parts to either list. Each list must total exactly 100 before you can save.</p></div><form class="stackv" data-f="weights"><div class="two">
+    ${['unit', 'curb'].map(g => `<section class="card"><div class="meterline"><h2>${GROUP[g]}</h2><b id="sum-${g}"></b></div><div id="list-${g}">${F.PARTS[g].map(([k, l]) => { const x = w.extra[g].find(e => e.k === k); return x ? xrow(g, x, w.w[k]) : wt(k, l, w.w[k]); }).join('')}</div><p class="err" id="msg-${g}" role="status"></p><button type="button" id="add-${g}" data-a="addpart" data-v="${g}">Add part to ${GROUP[g].toLowerCase()}</button></section>`).join('')}</div>
+    <section class="card"><h2>Other settings</h2>${wt('partial', 'Credit for WIP (%)', w.partial)}${wt('curbShare', 'Curb’s share of a Unit + roof curb (%)', w.curbShare)}<label class="wrow" style="grid-template-columns:minmax(0,1fr) 150px"><span>Shift end (when jobs without progress are checked)</span><input type="time" id="shiftend" name="shiftEnd" required value="${w.shiftEnd}"></label></section><p class="err" id="werr"></p><div class="row"><button class="go" id="wsave">Save parts and weights</button><button type="button" id="wdef" data-a="defaults">Use starting weights</button></div></form>
     <details class="card"><summary>For the developer: data sent to the main software</summary><p class="soft">One record per unit. This is an example from ${esc(name(S.units[0]))}.</p><pre id="json">${esc(JSON.stringify(F.summary(S.units[0], proj(S.units[0]), w), null, 2))}</pre><button id="copy" data-a="copy">Copy example</button></details>`; };
 
   const route = () => location.hash.slice(1) || 'floor';
@@ -111,7 +115,10 @@
     if ($('#sum-unit')) sums();
   }
   const done = () => { save(); render(); };
-  const sums = () => { let ok = true; for (const g of ['unit', 'curb']) { const t = F.PARTS[g].reduce((a, [k]) => a + Number($('#w-' + k).value || 0), 0), e = $('#sum-' + g); e.textContent = `Total ${t}`; e.className = t === 100 ? '' : 'stop'; ok &&= t === 100; } return ok; };
+  // Totals update as the admin types. Returns the first list that is not exactly 100.
+  const sums = () => { let bad = ''; for (const g of ['unit', 'curb']) { const t = [...$('#list-' + g).querySelectorAll('[data-w]')].reduce((a, i) => a + Number(i.value || 0), 0), e = $('#sum-' + g), off = Math.abs(t - 100);
+    const text = t === 100 ? '' : `${GROUP[g]} parts total ${t}. ${t > 100 ? 'Reduce' : 'Increase'} the weights by ${off} to reach 100.`;
+    e.textContent = `Total ${t} of 100`; e.className = text ? 'stop' : ''; $('#msg-' + g).textContent = text; bad ||= text; } $('#werr').textContent = ''; return bad; };
 
   // ---- dialogs ----
   const D = {
@@ -123,7 +130,8 @@
     kind: id => `<h2 id="dlgt">What is being built?</h2><p class="soft">Marks already made are kept if you switch back.</p><div style="margin-top:14px">${kinds(unit(id).kind, 'setunitkind', id)}</div><div class="bar"><button id="dx" data-a="closedlg">Cancel</button></div>`,
     project: () => `<h2 id="dlgt">Add project</h2><form class="form" data-f="project"><label>Project number<input id="pn" name="number" required placeholder="TM 1040"></label><label>Project name<input id="pm" name="name" required></label><label>Customer<input id="pc" name="customer" required></label><p class="err" id="derr"></p><div class="bar"><button type="button" id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok">Save and add units</button></div></form>`,
     unit: id => `<h2 id="dlgt">Add unit to ${esc(S.projects.find(p => p.id === id).number)}</h2><form class="form" data-f="unit" data-id="${id}"><div><h3 style="margin-bottom:8px">What is being built?</h3>${kinds(null, 'choose')}</div><input type="hidden" id="uk" name="kind"><div class="two"><label>Unit name<input id="un" name="unit" required placeholder="RTU-1"></label><label>Unit type<select id="ut" name="type"><option>Rooftop unit</option><option>Indoor air handler</option><option>Make-up air</option><option>Heat recovery</option></select></label></div><label>Fabrication due date<input id="ud" name="due" type="date"></label><p class="err" id="derr"></p><div class="bar"><button type="button" id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok">Add to job board</button></div></form>`,
-    reset: () => `<h2 id="dlgt">Reset test data?</h2><p>Every job, mark and log entry you made in this test is removed, and first-time setup starts again. Supervisor names are kept.</p><div class="bar"><button id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok" data-a="resetyes">Reset</button></div>`,
+    droppart: k => { const n = S.units.filter(u => u.parts[k]).length; return `<h2 id="dlgt">Remove ${esc(partName(k))}?</h2><p>This part is already marked on ${n} ${n === 1 ? 'unit' : 'units'}. Those marks are deleted when you save.</p><div class="bar"><button id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok" data-a="dropyes" data-k="${k}">Remove part</button></div>`; },
+    reset: () => `<h2 id="dlgt">Reset test data?</h2><p>Every job, mark and log entry you made in this test is removed, and first-time setup starts again. Supervisor names, parts and weights are kept.</p><div class="bar"><button id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok" data-a="resetyes">Reset</button></div>`,
   };
   const show = (n, id) => { dialog = [n, id]; dlg.innerHTML = D[n](id); if (!dlg.open) dlg.showModal(); };
   const hide = () => { dialog = null; if (dlg.open) dlg.close(); };
@@ -170,7 +178,10 @@
     dailyyes: () => { S.asked[S.me] = F.today(); save(); show('list'); },
     dailyno: () => { S.asked[S.me] = F.today(); hide(); tab = 'wip'; location.hash = 'floor'; done(); },
     addproject: () => show('project'), addunit: d => show('unit', d.id),
-    reset: () => show('reset'), resetyes: () => { S = { ...F.seed(), users: S.users }; step = 1; tab = 'all'; q = ''; hide(); location.hash = 'floor'; done(); toast('Test data reset'); },
+    reset: () => show('reset'), resetyes: () => { S = { ...F.seed(), users: S.users, settings: S.settings }; step = 1; tab = 'all'; q = ''; hide(); location.hash = 'floor'; done(); toast('Test data reset'); },
+    addpart: d => { const k = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); $('#list-' + d.v).insertAdjacentHTML('beforeend', xrow(d.v, { k, label: '' }, '')); $('#n-' + k).focus(); sums(); keepForm(); },
+    droppart: d => { if (S.units.some(u => u.parts[d.k])) show('droppart', d.k); else A.dropyes(d); },
+    dropyes: d => { hide(); $(`.xrow[data-k="${d.k}"]`)?.remove(); sums(); keepForm(); },
     defaults: () => { const x = F.defaults(); for (const [k, v] of Object.entries({ ...x.w, partial: x.partial, curbShare: x.curbShare })) $('#w-' + k).value = v; sums(); },
     copy: async () => { try { await navigator.clipboard.writeText($('#json').textContent); toast('Example copied'); } catch { toast('Copying is blocked here. Select the text instead.'); } },
   };
@@ -190,11 +201,31 @@
       if (new Set([...keep, ...admins].map(u => u.name.toLowerCase())).size < keep.length + admins.length) return bad('Everyone needs a different name.');
       const was = sups(), text = keep.map(u => { const o = was.find(x => x.id === u.id); return !o ? `${u.name} added` : o.name !== u.name ? `${o.name} renamed to ${u.name}` : ''; }).concat(was.filter(o => !keep.some(u => u.id === o.id)).map(o => `${o.name} removed`)).filter(Boolean).join(', ');
       if (text) log(null, 'Supervisors: ' + text); S.users = [...keep, ...admins]; done(); toast('Names saved'); },
-    weights: v => { if (!can('admin')) return; if (!sums()) { $('#werr').textContent = 'Each list must add up to 100 before you can save.'; return; }
-      const old = { ...S.settings.w, partial: S.settings.partial, curbShare: S.settings.curbShare }, diff = Object.keys(old).filter(k => old[k] !== +v[k]).map(k => `${{ partial: 'Credit for WIP', curbShare: 'Curb share' }[k] || partName(k)} ${old[k]} to ${+v[k]}`);
-      if (v.shiftEnd !== S.settings.shiftEnd) log(null, `Shift end changed: ${S.settings.shiftEnd} to ${v.shiftEnd}`);
-      if (diff.length) log(null, 'Weights changed: ' + diff.join(', '));
-      S.settings = { ...S.settings, shiftEnd: v.shiftEnd, partial: +v.partial, curbShare: +v.curbShare, w: Object.fromEntries(Object.keys(S.settings.w).map(k => [k, +v[k]])) }; done(); toast('Settings saved. All percentages are updated.'); },
+    weights: v => { if (!can('admin')) return; const err = m => { $('#werr').textContent = m; };
+      const read = g => [...$('#list-' + g).querySelectorAll('.wrow')].map(r => ({ k: r.dataset.k, extra: 'x' in r.dataset, label: r.querySelector('[data-n]')?.value.trim() ?? partName(r.dataset.k), foam: r.querySelector('[data-p]')?.value === 'foam', w: +r.querySelector('[data-w]').value }));
+      const L = { unit: read('unit'), curb: read('curb') };
+      for (const g of ['unit', 'curb']) { if (L[g].some(x => !x.label)) return err('Enter a name for every added part.');
+        const names = L[g].map(x => x.label.toLowerCase()), twice = L[g].find((x, i) => names.indexOf(x.label.toLowerCase()) !== i); if (twice) return err(`${twice.label} is already in the ${GROUP[g].toLowerCase()} list.`); }
+      const bad = sums(); if (bad) return err('Not saved. ' + bad);
+      const old = S.settings, was = new Map(S.units.map(u => [u.id, { done: stat(u) === 'done', pct: pct(u) }])), notes = [];
+      for (const [k, t] of [['partial', 'Credit for WIP'], ['curbShare', 'Curb share']]) if (old[k] !== +v[k]) notes.push(`${t} ${old[k]} to ${+v[k]}`);
+      if (v.shiftEnd !== old.shiftEnd) notes.push(`Shift end ${old.shiftEnd} to ${v.shiftEnd}`);
+      const added = { unit: [], curb: [] }, gone = [];
+      for (const g of ['unit', 'curb']) { for (const x of L[g]) { const e = old.extra[g].find(o => o.k === x.k), to = GROUP[g].toLowerCase();
+          if (x.extra && !e) { added[g].push(x.k); notes.push(`${x.label} added to ${to} (weight ${x.w})`); continue; }
+          if (e && e.label !== x.label) notes.push(`${e.label} renamed to ${x.label}`); if (e && !!e.foam !== x.foam) notes.push(`${x.label} foaming ${x.foam ? 'added' : 'removed'}`);
+          if (old.w[x.k] !== x.w) notes.push(`${x.label} weight ${old.w[x.k]} to ${x.w}`); }
+        for (const e of old.extra[g]) if (!L[g].some(x => x.k === e.k)) { gone.push(e.k); notes.push(`${e.label} removed from ${GROUP[g].toLowerCase()}`); } }
+      const extra = g => L[g].filter(x => x.extra).map(({ k, label, foam }) => ({ k, label, foam }));
+      S.settings = { ...old, partial: +v.partial, curbShare: +v.curbShare, shiftEnd: v.shiftEnd, extra: { unit: extra('unit'), curb: extra('curb') }, w: Object.fromEntries([...L.unit, ...L.curb].map(x => [x.k, x.w])) };
+      F.apply(S.settings);
+      if (notes.length) log(null, 'Settings: ' + notes.join(', '));
+      Object.values(S.picked || {}).forEach(p => gone.forEach(k => delete p[k]));
+      for (const u of S.units) { gone.forEach(k => { delete u.parts[k]; delete u.by[k]; });
+        // A finished unit stays finished: a part invented later does not apply to it
+        if (was.get(u.id).done) for (const g of F.groups(u)) added[g].forEach(k => { u.parts[k] = 'na'; });
+        else if (u.started && was.get(u.id).pct < 100 && pct(u) === 100) settle(u); }
+      done(); toast('Settings saved. All percentages are updated.'); },
   };
 
   // ---- events ----
@@ -207,8 +238,9 @@
   document.addEventListener('input', e => { const i = e.target.id;
     if (i === 'q') { q = e.target.value; $('#cards').innerHTML = cards(); }
     if (i === 'lq') dlg.querySelectorAll('.lr').forEach(r => { r.hidden = !r.dataset.t.includes(e.target.value.trim().toLowerCase()); });
-    if (i.startsWith('w-')) sums();
-    window.claude?.hot?.snapshot?.(() => ({ tab, q, step, dialog, vals: [...document.querySelectorAll('dialog input,dialog select,dialog textarea,[data-f=weights] input,[data-f=people] input')].map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value]) })); });
+    if (e.target.closest('[data-f=weights]')) sums();
+    keepForm(); });
+  const keepForm = () => window.claude?.hot?.snapshot?.(() => ({ extra: [...document.querySelectorAll('[data-x]')].map(r => [r.dataset.g, r.dataset.k]), tab, q, step, dialog, vals: [...document.querySelectorAll('dialog input,dialog select,dialog textarea,[data-f=weights] input,[data-f=weights] select,[data-f=people] input')].map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value]) }));
   addEventListener('hashchange', () => { render(); scrollTo(0, 0); if (!route().startsWith('unit-')) greet(); });
   const idleCheck = () => { if (S.setup && me()?.role === 'lead' && !dlg.open && !document.hidden && S.day === F.today()) nextIdle(); };
   setInterval(idleCheck, 30000);
@@ -219,6 +251,7 @@
 
   const boot = d => { if (d?.tab in TABS) { tab = d.tab; q = d.q || ''; step = d.step || 1; } newDay(); render();
     if (d?.dialog && me()) show(...d.dialog); else if (me()) greet();
+    for (const [g, k] of d?.extra || []) if ($('#list-' + g) && !$(`.xrow[data-k="${k}"]`)) $('#list-' + g).insertAdjacentHTML('beforeend', xrow(g, { k, label: '' }, ''));
     for (const [id, v] of d?.vals || []) { const x = document.getElementById(id); if (!x) continue; if (typeof v === 'boolean') { x.checked = v; x.dispatchEvent(new Event('change', { bubbles: true })); } else { x.value = v; if (id === 'uk' && v) A.choose({ v }); } }
     if ($('#sum-unit')) sums(); };
   if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);

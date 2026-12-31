@@ -1,19 +1,25 @@
 // Rules shared by every screen: parts, weights, progress and status. No page code here,
 // so the main software can use the same file.
 globalThis.Fab = (() => {
-  const PARTS = {
+  const BASE = {
     unit: [['base', 'Base', 10], ['panels', 'Panels', 20], ['floor', 'Floor panels', 5], ['internal', 'Internal parts', 25], ['chamber', 'Chamber', 10],
       ['hood', 'Hood', 8], ['roof', 'Roof', 12], ['outer', 'Outer roof', 5], ['misc', 'Misc.', 5]],
     curb: [['c_side', 'Side panels', 50], ['c_joints', 'Joints', 50]],
   };
   // Shop processes behind each part. A part stays WIP until every process is finished; Done means all of them.
   const CUT = ['Cutting', 'Bending'], FOAM = [...CUT, 'Foaming'];
-  const steps = k => ['panels', 'floor', 'roof'].includes(k) ? FOAM : CUT;
+  const FOAMED = ['panels', 'floor', 'roof'];
+  // The full list is the standard parts plus those the admin added: settings.extra = { unit: [{ k, label, foam }], curb: [...] }
+  const PARTS = { unit: [...BASE.unit], curb: [...BASE.curb] };
+  let foamed = new Set(FOAMED);
+  const apply = set => { set.extra ??= { unit: [], curb: [] }; foamed = new Set(FOAMED);
+    for (const g of ['unit', 'curb']) { PARTS[g] = [...BASE[g], ...set.extra[g].map(x => [x.k, x.label])]; set.extra[g].forEach(x => x.foam && foamed.add(x.k)); } };
+  const steps = k => foamed.has(k) ? FOAM : CUT;
   const KINDS = { unit: 'Unit', curb: 'Roof curb', both: 'Unit + roof curb' };
   const STATES = { done: 'Done', part: 'WIP', na: 'N/A' };
   const STATUS = { new: 'Not started', wip: 'Work in process', hold: 'On hold', done: 'Fabrication complete' };
   const HOLDS = ['Waiting for material', 'Drawing issue', 'Machine down', 'Rework', 'Other'];
-  const defaults = () => ({ partial: 50, curbShare: 15, workers: false, shiftEnd: '15:30', w: Object.fromEntries([...PARTS.unit, ...PARTS.curb].map(([k, , w]) => [k, w])) });
+  const defaults = () => ({ partial: 50, curbShare: 15, workers: false, shiftEnd: '15:30', extra: { unit: [], curb: [] }, w: Object.fromEntries([...BASE.unit, ...BASE.curb].map(([k, , w]) => [k, w])) });
 
   const groups = u => u.kind === 'both' ? ['unit', 'curb'] : u.kind ? [u.kind] : [];
   // Exact progress of one group. null when every part is N/A.
@@ -60,7 +66,7 @@ globalThis.Fab = (() => {
   const people = () => [['s1', 'Riley', 'lead'], ['s2', 'Morgan', 'lead'], ['phi', 'PHI', 'admin']].map(([id, name, role]) => ({ id, name, role }));
   const upgrade = S => { if (!S.users.some(u => /^s\d/.test(u.id))) { S.users = people(); S.asked = {}; S.me = null; }
     if (!S.users.some(u => u.role === 'admin')) S.users = [...S.users.map(u => ({ ...u, role: 'lead' })), people()[2]];
-    S.settings.shiftEnd ??= '15:30';
+    S.settings.shiftEnd ??= '15:30'; apply(S.settings);
     const w = S.settings.w, to = { c_frame: 'c_side', c_corners: 'c_joints' }, all = new Set([...PARTS.unit, ...PARTS.curb].map(p => p[0]));
     if ('c_side' in w && 'workers' in S.settings) return S;
     const move = o => { if (!o) return; for (const [a, b] of Object.entries(to)) if (a in o) o[b] ??= o[a]; for (const k in o) if (!all.has(k)) delete o[k]; };
@@ -85,5 +91,5 @@ globalThis.Fab = (() => {
     add('1035', 'AHU-1', A, 'unit', 8); add('1035', 'AHU-2', A, null, 9); add('1035', 'MAU-3', M, null, 11);
     return S; };
 
-  return { nextCheck, idle, checkDue, PARTS, steps, upgrade, KINDS, STATES, STATUS, HOLDS, defaults, groups, groupPct, pct, status, projectPct, summary, iso, parse, today, addDays, addBusiness, monday, timing, projectNumber, can, seed };
+  return { apply, nextCheck, idle, checkDue, PARTS, steps, upgrade, KINDS, STATES, STATUS, HOLDS, defaults, groups, groupPct, pct, status, projectPct, summary, iso, parse, today, addDays, addBusiness, monday, timing, projectNumber, can, seed };
 })();
