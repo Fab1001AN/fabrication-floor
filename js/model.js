@@ -47,12 +47,13 @@ globalThis.Fab = (() => {
   const projectNumber = v => { const n = String(v ?? '').trim().replace(/^tm(?=[\s\-_\d]|$)[\s\-_]*/i, ''); return n ? 'TM ' + n : ''; };
 
   const ROLES = { viewer: 0, fabricator: 1, lead: 2, manager: 3, admin: 4 };
-  // Everyone who picks a name here is a supervisor with full access. The roles are here for when the main software supplies logins.
+  // Supervisors (lead) run the floor and job board. Only the admin changes weights and supervisor names. The roles are here for when the main software supplies logins.
   const can = (me, min, set) => !!me && ROLES[me.role === 'fabricator' && !set.workers ? 'viewer' : me.role] >= ROLES[min];
 
   // Test data saved before the curb list became Side panels and Joints: keep every mark that still has a part.
-  const people = () => [['s1', 'Riley'], ['s2', 'Morgan']].map(([id, name]) => ({ id, name, role: 'manager' }));
+  const people = () => [['s1', 'Riley', 'lead'], ['s2', 'Morgan', 'lead'], ['phi', 'PHI', 'admin']].map(([id, name, role]) => ({ id, name, role }));
   const upgrade = S => { if (!S.users.some(u => /^s\d/.test(u.id))) { S.users = people(); S.asked = {}; S.me = null; }
+    if (!S.users.some(u => u.role === 'admin')) S.users = [...S.users.map(u => ({ ...u, role: 'lead' })), people()[2]];
     const w = S.settings.w, to = { c_frame: 'c_side', c_corners: 'c_joints' }, all = new Set([...PARTS.unit, ...PARTS.curb].map(p => p[0]));
     if ('c_side' in w && 'workers' in S.settings) return S;
     const move = o => { if (!o) return; for (const [a, b] of Object.entries(to)) if (a in o) o[b] ??= o[a]; for (const k in o) if (!all.has(k)) delete o[k]; };
