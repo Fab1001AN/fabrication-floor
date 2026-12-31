@@ -67,6 +67,7 @@ globalThis.Fab = (() => {
   const upgrade = S => { if (!S.users.some(u => /^s\d/.test(u.id))) { S.users = people(); S.asked = {}; S.me = null; }
     if (!S.users.some(u => u.role === 'admin')) S.users = [...S.users.map(u => ({ ...u, role: 'lead' })), people()[2]];
     S.settings.shiftEnd ??= '15:30'; apply(S.settings);
+    S.units.forEach(u => { if (u.type === 'Indoor air handler') u.type = 'Air handling unit'; });
     const w = S.settings.w, to = { c_frame: 'c_side', c_corners: 'c_joints' }, all = new Set([...PARTS.unit, ...PARTS.curb].map(p => p[0]));
     if ('c_side' in w && 'workers' in S.settings) return S;
     const move = o => { if (!o) return; for (const [a, b] of Object.entries(to)) if (a in o) o[b] ??= o[a]; for (const k in o) if (!all.has(k)) delete o[k]; };
@@ -81,7 +82,7 @@ globalThis.Fab = (() => {
         .map(([n, name, customer]) => ({ id: 'p' + n, number: 'TM ' + n, name, customer })), units: [] };
     const add = (n, unit, type, kind, due, done, part, na, hold) => S.units.push({ id: `tm${n}-${unit.toLowerCase()}`, project: 'p' + n, unit, type, kind, due: d(due), parts: {}, by: {}, started: false, reopened: false, hold: null, finished: null,
       sample: done ? { parts: { ...list(done, 'done'), ...list(part, 'part'), ...list(na, 'na') }, hold: hold || null } : null });
-    const R = 'Rooftop unit', A = 'Indoor air handler', M = 'Make-up air', E = 'Heat recovery';
+    const R = 'Rooftop unit', A = 'Air handling unit', M = 'Make-up air', E = 'Heat recovery';
     add('1020', 'RTU-1', R, 'both', -1, 'base floor panels chamber c_side', 'internal roof c_joints', '', { reason: 'Waiting for material', note: 'Galvanized sheet for the roof is short.' });
     add('1020', 'RTU-2', R, 'both', 2, 'base floor', 'panels internal c_side', '');
     add('1020', 'AHU-3', A, 'unit', 3, 'base', 'panels', 'hood outer');
