@@ -47,13 +47,13 @@ globalThis.Fab = (() => {
   const projectNumber = v => { const n = String(v ?? '').trim().replace(/^tm(?=[\s\-_\d]|$)[\s\-_]*/i, ''); return n ? 'TM ' + n : ''; };
 
   const ROLES = { viewer: 0, fabricator: 1, lead: 2, manager: 3, admin: 4 };
-  // This dashboard has one user, the supervisor, with full access. The roles are here for when the main software supplies logins.
+  // Everyone who picks a name here is a supervisor with full access. The roles are here for when the main software supplies logins.
   const can = (me, min, set) => !!me && ROLES[me.role === 'fabricator' && !set.workers ? 'viewer' : me.role] >= ROLES[min];
 
   // Test data saved before the curb list became Side panels and Joints: keep every mark that still has a part.
-  const one = () => [{ id: 'supervisor', name: 'Supervisor', role: 'manager' }];
-  const upgrade = S => { if (!S.users.some(u => u.id === 'supervisor')) { S.asked = { supervisor: Object.values(S.asked || {}).sort().pop() }; S.users = one(); }
-    S.me = 'supervisor'; const w = S.settings.w, to = { c_frame: 'c_side', c_corners: 'c_joints' }, all = new Set([...PARTS.unit, ...PARTS.curb].map(p => p[0]));
+  const people = () => [['s1', 'Riley'], ['s2', 'Morgan']].map(([id, name]) => ({ id, name, role: 'manager' }));
+  const upgrade = S => { if (!S.users.some(u => /^s\d/.test(u.id))) { S.users = people(); S.asked = {}; S.me = null; }
+    const w = S.settings.w, to = { c_frame: 'c_side', c_corners: 'c_joints' }, all = new Set([...PARTS.unit, ...PARTS.curb].map(p => p[0]));
     if ('c_side' in w && 'workers' in S.settings) return S;
     const move = o => { if (!o) return; for (const [a, b] of Object.entries(to)) if (a in o) o[b] ??= o[a]; for (const k in o) if (!all.has(k)) delete o[k]; };
     S.settings = { ...defaults(), ...S.settings, w: { ...defaults().w, ...Object.fromEntries(Object.entries(w).filter(([k]) => all.has(k))) } };
@@ -61,8 +61,8 @@ globalThis.Fab = (() => {
 
   // Sample data: the same projects and units as Dispatch Check. "sample" is what first-time setup shows as already done.
   const seed = () => { const t = today(), d = n => addBusiness(t, n), list = (s, v) => Object.fromEntries((s || '').split(' ').filter(Boolean).map(k => [k, v]));
-    const S = { v: 1, setup: false, settings: defaults(), asked: {}, log: [], me: 'supervisor', picked: null,
-      users: one(),
+    const S = { v: 1, setup: false, settings: defaults(), asked: {}, log: [], me: null, day: null, picked: null,
+      users: people(),
       projects: [['1020', 'Maple Grove School', 'Lakeside School Board'], ['1024', 'Harbour Medical Clinic', 'Harbour Health Group'], ['1031', 'Northgate Warehouse', 'Northgate Logistics'], ['1035', 'Start Here Test Project', 'Sample Customer']]
         .map(([n, name, customer]) => ({ id: 'p' + n, number: 'TM ' + n, name, customer })), units: [] };
     const add = (n, unit, type, kind, due, done, part, na, hold) => S.units.push({ id: `tm${n}-${unit.toLowerCase()}`, project: 'p' + n, unit, type, kind, due: d(due), parts: {}, by: {}, started: false, reopened: false, hold: null, finished: null,

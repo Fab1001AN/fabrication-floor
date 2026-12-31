@@ -3,7 +3,7 @@
   const F = Fab, KEY = 'fabrication-floor', $ = (s, r = document) => r.querySelector(s);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const app = $('#app'), dlg = $('#dlg'), toastEl = $('#toast');
-  let S, tab = 'all', q = '', step = 1, dialog = null, undo = null, toastTimer;
+  let S, who = '', tab = 'all', q = '', step = 1, dialog = null, undo = null, toastTimer;
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { /* storage may be blocked */ }
   S = S?.v === 1 ? F.upgrade(S) : F.seed();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* keeps working until the page closes */ } };
@@ -12,7 +12,7 @@
   const unit = id => S.units.find(u => u.id === id), proj = u => S.projects.find(p => p.id === u.project);
   const name = u => `${proj(u).number} ${u.unit}`, pct = u => F.pct(u, S.settings), stat = u => F.status(u, S.settings), when = u => F.timing(u, S.settings);
   const date = s => F.parse(s).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
-  const log = (u, text) => S.log.push({ unit: u.id, text, by: me().name, on: F.today() });
+  const log = (u, text) => S.log.push({ unit: u?.id ?? null, text, by: me().name, on: F.today() });
   const partName = k => [...F.PARTS.unit, ...F.PARTS.curb].find(p => p[0] === k)[1];
 
   // ---- the unit drawing: each part is coloured by its status ----
@@ -35,10 +35,12 @@
   const due = u => u.due ? ({ late: `<span class="tag t-red">Late: due ${date(u.due)}</span>`, soon: `<span class="tag t-warn">Due ${date(u.due)}</span>` }[when(u)] || `<span class="soft small">Due ${date(u.due)}</span>`) : '';
   const kinds = (sel, act, id = '') => `<div class="kinds" role="group" aria-label="What is being built">${Object.entries(F.KINDS).map(([k, l]) => `<button type="button" id="k-${k}" data-a="${act}" data-v="${k}" data-id="${id}" aria-pressed="${sel === k}">${draw(k)}<span>${l}</span></button>`).join('')}</div>`;
   const rows = (u, act, locked) => F.groups(u).map(g => `<section class="card"><div class="meterline"><h2>${g === 'unit' ? 'Unit parts' : 'Roof curb parts'}</h2><b>${F.groupPct(u, g, S.settings) ?? 'N/A'}${F.groupPct(u, g, S.settings) == null ? '' : '%'}</b></div>`
-    + F.PARTS[g].map(([k, label]) => `<div class="prow"><div><b>${label}</b><span class="route ${u.parts[k] === 'done' ? 'ok' : ''}">${F.steps(k).map(x => `<i>${x}</i>`).join('')}</span><small>Weight ${S.settings.w[k]}</small></div><div class="st" role="group" aria-label="${label}">`
+    + F.PARTS[g].map(([k, label]) => `<div class="prow"><div><b>${label}</b><span class="route ${u.parts[k] === 'done' ? 'ok' : ''}">${F.steps(k).map(x => `<i>${x}</i>`).join('')}</span><small>Weight ${S.settings.w[k]}${u.by[k] && u.parts[k] ? ', by ' + esc(u.by[k]) : ''}</small></div><div class="st" role="group" aria-label="${label}">`
       + Object.entries(F.STATES).map(([v, t]) => `<button id="b-${u.id}-${k}-${v}" data-a="${act}" data-id="${u.id}" data-k="${k}" data-v="${v}" aria-pressed="${u.parts[k] === v}" ${locked ? 'disabled' : ''}>${t}</button>`).join('') + '</div></div>').join('') + '</section>').join('');
 
   // ---- screens ----
+  const login = () => `<div class="login"><div class="l"><h1>Fabrication floor</h1><p>See every unit in the shop, what is done and what is next.</p></div><div class="r"><h2>Which supervisor is working?</h2>${S.users.map(u => `<button id="in-${u.id}" data-a="signin" data-id="${u.id}"><span>${esc(u.name)}</span></button>`).join('')}<p class="soft small">Your changes are recorded under the name you pick.</p></div></div>`;
+
   const setup = () => { const P = S.picked ??= Object.fromEntries(S.units.filter(u => u.sample).map(u => [u.id, structuredClone(u.sample.parts)])), n = Object.keys(P).length;
     if (step === 1) return `<div class="bar"><div><h1>Which units are you working on?</h1><p class="soft">First-time setup. Tick everything already on the floor. In this test, five units are ticked as an example.</p></div></div>`
       + S.projects.map(p => { const us = S.units.filter(u => u.project === p.id); return us.length ? `<section class="card"><h2>${esc(p.number)} <span class="soft">${esc(p.name)}</span></h2><div>${us.map(u => pickrow(u, u.id in P, 'setpick')).join('')}</div></section>` : ''; }).join('')
@@ -73,7 +75,7 @@
       ${u.kind ? `<div class="cols"><div class="stackv">${rows(u, 'part', locked)}${locked ? '' : `<p class="soft small">Tap Done only when every process under the part is finished; until then it is WIP and counts ${S.settings.partial}%. Tap a selected button again to clear it. N/A parts are left out of the percentage.</p>`}</div>
         <div class="stackv"><section class="card">${draw(u.kind, u.parts, true)}${key()}</section>
         <section class="card"><div class="meterline"><h2>Details</h2>${can('lead') ? `<button id="chk" data-a="kind" data-id="${u.id}">Change</button>` : ''}</div><dl><dt>Building</dt><dd>${F.KINDS[u.kind]}</dd><dt>Type</dt><dd>${esc(u.type)}</dd><dt>Due</dt><dd>${u.due ? date(u.due) : 'Not set'}</dd></dl></section>
-        <section class="card"><h2>History</h2>${L.length ? `<ul class="log">${L.slice(0, 30).map(x => `<li>${esc(x.text)}<br><span class="soft small">${date(x.on)}</span></li>`).join('')}</ul>` : '<p class="soft">No changes yet.</p>'}</section></div></div>`
+        <section class="card"><h2>History</h2>${L.length ? `<ul class="log">${L.slice(0, 30).map(x => `<li>${esc(x.text)}<br><span class="soft small">${esc(x.by)}, ${date(x.on)}</span></li>`).join('')}</ul>` : '<p class="soft">No changes yet.</p>'}</section></div></div>`
       : `<section class="card"><h2>What is being built?</h2><p class="soft">This sets the parts list for the job.</p>${can('fabricator') ? kinds(null, 'setunitkind', u.id) : '<p>Not chosen yet.</p>'}</section>`}`; };
 
   const jobs = () => `<div class="bar"><div><h1>Job board</h1><p class="soft">A stand-in for your main software. Jobs added here appear on the fabrication floor, and each project card shows the fabrication bar.</p></div>${can('manager') ? '<button class="go" id="addp" data-a="addproject">Add project</button>' : ''}</div><div class="jobs">`
@@ -82,8 +84,13 @@
       <div><div class="meterline"><b>Fabrication</b><span class="big">${n}%</span></div>${bar(n, p.number + ' fabrication', 'big')}</div>
       <div>${us.map(u => `<div class="jrow"><a href="#unit-${u.id}">${esc(u.unit)}</a><div class="j2">${bar(pct(u), name(u), stat(u))}</div><b>${pct(u)}%</b></div>`).join('') || '<p class="soft">No units yet.</p>'}</div>${can('manager') ? `<button id="au-${p.id}" data-a="addunit" data-id="${p.id}">Add unit</button>` : ''}</section>`; }).join('') + '</div>';
 
+  // Every change by every supervisor, newest first
+  const logPage = () => { const names = [...new Set([...S.users.map(u => u.name), ...S.log.map(x => x.by)])], L = S.log.filter(x => !who || x.by === who).reverse();
+    return `<div class="bar"><div><h1>Change log</h1><p class="soft">Every change and the supervisor who made it.</p></div><label>Supervisor<select id="lw" data-c="who"><option value="">Everyone</option>${names.map(n => `<option ${n === who ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
+      <section class="card">${L.length ? `<ul class="log">${L.slice(0, 200).map(x => { const u = x.unit && unit(x.unit); return `<li><b>${esc(x.by)}</b> <span class="soft small">${date(x.on)}</span><br>${u ? `<a href="#unit-${u.id}">${esc(name(u))}</a> ` : ''}${esc(x.text)}</li>`; }).join('')}</ul>${L.length > 200 ? '<p class="soft small">Showing the latest 200.</p>' : ''}` : '<p class="soft">No changes yet.</p>'}</section>`; };
+
   const wt = (k, label, v) => `<label class="wrow"><span>${label}</span><input type="number" id="w-${k}" name="${k}" min="1" max="100" step="1" required value="${v}"></label>`;
-  const weights = () => { const w = S.settings; return `<div><h1>Part weights</h1><p class="soft">How much each part counts toward a unit’s percentage. Each list must add up to 100.</p></div><form class="stackv" data-f="weights"><div class="two">
+  const weights = () => { const w = S.settings; return `<h1>Settings</h1><form class="card" data-f="people"><h2>Supervisors</h2><p class="soft">These names appear on the front page. Clear a name to remove it. Earlier entries in the change log keep the name they were made under.</p><div class="two">${S.users.map((u, i) => `<label>Supervisor ${i + 1}<input id="sup-${u.id}" name="${u.id}" maxlength="40" autocomplete="off" value="${esc(u.name)}"></label>`).join('')}<label>Add another (optional)<input id="sup-new" name="new" maxlength="40" autocomplete="off"></label></div><p class="err" id="perr"></p><button class="go" id="psave">Save names</button></form><div><h2>Part weights</h2><p class="soft">How much each part counts toward a unit’s percentage. Each list must add up to 100.</p></div><form class="stackv" data-f="weights"><div class="two">
     ${['unit', 'curb'].map(g => `<section class="card"><div class="meterline"><h2>${g === 'unit' ? 'Unit' : 'Roof curb'}</h2><b id="sum-${g}"></b></div>${F.PARTS[g].map(([k, l]) => wt(k, l, w.w[k])).join('')}</section>`).join('')}</div>
     <section class="card"><h2>Other settings</h2>${wt('partial', 'Credit for WIP (%)', w.partial)}${wt('curbShare', 'Curb’s share of a Unit + roof curb (%)', w.curbShare)}</section><p class="err" id="werr"></p><div class="row"><button class="go" id="wsave">Save weights</button><button type="button" id="wdef" data-a="defaults">Use starting values</button></div></form>
     <details class="card"><summary>For the developer: data sent to the main software</summary><p class="soft">One record per unit. This is an example from ${esc(name(S.units[0]))}.</p><pre id="json">${esc(JSON.stringify(F.summary(S.units[0], proj(S.units[0]), w), null, 2))}</pre><button id="copy" data-a="copy">Copy example</button></details>`; };
@@ -91,11 +98,12 @@
   const route = () => location.hash.slice(1) || 'floor';
   function render() {
     const keep = document.activeElement?.id, open = [...app.querySelectorAll('details[open]')].map(d => d.id);
-    { const r = route(), u = r.startsWith('unit-') && unit(r.slice(5)), first = !S.setup && can('fabricator');
-      const page = first ? setup() : u ? unitPage(u) : r === 'jobs' ? jobs() : r === 'weights' && can('manager') ? weights() : floor(), on = u ? '' : ['jobs', 'weights'].includes(r) ? r : 'floor';
+    if (!me()) app.innerHTML = login();
+    else { const r = route(), u = r.startsWith('unit-') && unit(r.slice(5)), first = !S.setup && can('fabricator');
+      const page = first ? setup() : u ? unitPage(u) : r === 'jobs' ? jobs() : r === 'log' ? logPage() : r === 'weights' && can('manager') ? weights() : floor(), on = u ? '' : ['jobs', 'log', 'weights'].includes(r) ? r : 'floor';
       const link = (h, t) => `<a href="#${h}" ${on === h ? 'aria-current="page"' : ''}>${t}</a>`;
       app.innerHTML = `<div class="demo"><div class="wrap"><span>Test version: sample data, saved in this browser only.</span><span class="row">${first || !can('fabricator') ? '' : '<button id="ask" data-a="askagain">Show the daily question</button>'}<button id="reset" data-a="reset">Reset test data</button></span></div></div>
-        <header><div class="wrap"><a class="brand" href="#floor">Fabrication floor</a><nav>${first ? '' : link('floor', 'Floor') + link('jobs', 'Job board') + (can('manager') ? link('weights', 'Part weights') : '')}</nav><div class="who"><span>Supervisor</span></div></div></header><main class="wrap stackv">${page}</main>`; }
+        <header><div class="wrap"><a class="brand" href="#floor">Fabrication floor</a><nav>${first ? '' : link('floor', 'Floor') + link('jobs', 'Job board') + link('log', 'Change log') + (can('manager') ? link('weights', 'Settings') : '')}</nav><div class="who"><span>${esc(me().name)}</span><button id="out" data-a="signout">Switch user</button></div></div></header><main class="wrap stackv">${page}</main>`; }
     open.forEach(i => { const d = i && document.getElementById(i); if (d) d.open = true; });
     if (keep) document.getElementById(keep)?.focus({ preventScroll: true });
     if ($('#sum-unit')) sums();
@@ -105,13 +113,13 @@
 
   // ---- dialogs ----
   const D = {
-    daily: () => `<h2 id="dlgt">Did you start any new job today?</h2><p class="bigq soft">Pick Yes to choose it from the job list.</p><div class="row" style="margin-top:20px"><button class="go" id="yes" data-a="dailyyes">Yes, choose jobs</button><button id="no" data-a="dailyno">No, show my work in process</button></div>`,
+    daily: () => `<h2 id="dlgt">Did you start any new job today, ${esc(me().name)}?</h2><p class="bigq soft">Pick Yes to choose it from the job list.</p><div class="row" style="margin-top:20px"><button class="go" id="yes" data-a="dailyyes">Yes, choose jobs</button><button id="no" data-a="dailyno">No, show my work in process</button></div>`,
     list: () => { const us = S.units.filter(u => stat(u) === 'new'); return `<h2 id="dlgt">Start a job</h2>${us.length ? `<form data-f="list"><input id="lq" type="search" placeholder="Search job or unit" aria-label="Search jobs"><div style="margin-top:12px">${us.map(u => `<div class="lr" data-t="${esc((name(u) + ' ' + proj(u).name).toLowerCase())}">${pickrow(u, false, 'lpick')}${u.kind ? '' : `<label class="kindsel" id="ks-${u.id}" hidden>What is being built?<select id="kv-${u.id}"><option value="">Choose one</option>${Object.entries(F.KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>`}</div>`).join('')}</div><p class="err" id="derr"></p><div class="bar"><button type="button" id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok">Start selected</button></div></form>` : '<p>Every job on the board has been started.</p><div class="bar"><button id="dx" data-a="closedlg">Close</button></div>'}`; },
     hold: id => `<h2 id="dlgt">Put ${esc(name(unit(id)))} on hold</h2><form class="form" data-f="hold" data-id="${id}"><label>Reason<select id="hr" name="reason">${F.HOLDS.map(h => `<option>${h}</option>`).join('')}</select></label><label>Note (optional)<textarea id="hn" name="note" maxlength="300"></textarea></label><div class="bar"><button type="button" id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok">Put on hold</button></div></form>`,
     kind: id => `<h2 id="dlgt">What is being built?</h2><p class="soft">Marks already made are kept if you switch back.</p><div style="margin-top:14px">${kinds(unit(id).kind, 'setunitkind', id)}</div><div class="bar"><button id="dx" data-a="closedlg">Cancel</button></div>`,
     project: () => `<h2 id="dlgt">Add project</h2><form class="form" data-f="project"><label>Project number<input id="pn" name="number" required placeholder="TM 1040"></label><label>Project name<input id="pm" name="name" required></label><label>Customer<input id="pc" name="customer" required></label><p class="err" id="derr"></p><div class="bar"><button type="button" id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok">Save and add units</button></div></form>`,
     unit: id => `<h2 id="dlgt">Add unit to ${esc(S.projects.find(p => p.id === id).number)}</h2><form class="form" data-f="unit" data-id="${id}"><div><h3 style="margin-bottom:8px">What is being built?</h3>${kinds(null, 'choose')}</div><input type="hidden" id="uk" name="kind"><div class="two"><label>Unit name<input id="un" name="unit" required placeholder="RTU-1"></label><label>Unit type<select id="ut" name="type"><option>Rooftop unit</option><option>Indoor air handler</option><option>Make-up air</option><option>Heat recovery</option></select></label></div><label>Fabrication due date<input id="ud" name="due" type="date"></label><p class="err" id="derr"></p><div class="bar"><button type="button" id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok">Add to job board</button></div></form>`,
-    reset: () => `<h2 id="dlgt">Reset test data?</h2><p>Everything you changed in this test is removed, and first-time setup starts again.</p><div class="bar"><button id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok" data-a="resetyes">Reset</button></div>`,
+    reset: () => `<h2 id="dlgt">Reset test data?</h2><p>Every job, mark and log entry you made in this test is removed, and first-time setup starts again. Supervisor names are kept.</p><div class="bar"><button id="dx" data-a="closedlg">Cancel</button><button class="go" id="dok" data-a="resetyes">Reset</button></div>`,
   };
   const show = (n, id) => { dialog = [n, id]; dlg.innerHTML = D[n](id); if (!dlg.open) dlg.showModal(); };
   const hide = () => { dialog = null; if (dlg.open) dlg.close(); };
@@ -126,6 +134,8 @@
   const greet = () => { if (S.setup && can('fabricator') && S.asked[S.me] !== F.today()) show('daily'); };
 
   const A = {
+    signin: d => { S.me = d.id; S.day = F.today(); tab = 'all'; q = ''; step = 1; done(); scrollTo(0, 0); greet(); },
+    signout: () => { S.me = null; hide(); toastEl.innerHTML = ''; undo = null; location.hash = 'floor'; done(); },
     step: d => { step = +d.v; done(); scrollTo(0, 0); },
     setpart: d => { const P = S.picked[d.id]; if (P[d.k] === d.v) delete P[d.k]; else P[d.k] = d.v; done(); },
     setkind: d => { unit(d.id).kind = d.v; done(); },
@@ -148,7 +158,7 @@
     dailyyes: () => { S.asked[S.me] = F.today(); save(); show('list'); },
     dailyno: () => { S.asked[S.me] = F.today(); hide(); tab = 'wip'; location.hash = 'floor'; done(); },
     addproject: () => show('project'), addunit: d => show('unit', d.id),
-    reset: () => show('reset'), resetyes: () => { S = F.seed(); step = 1; tab = 'all'; q = ''; hide(); location.hash = 'floor'; done(); toast('Test data reset'); },
+    reset: () => show('reset'), resetyes: () => { S = { ...F.seed(), users: S.users }; step = 1; tab = 'all'; q = ''; hide(); location.hash = 'floor'; done(); toast('Test data reset'); },
     defaults: () => { const x = F.defaults(); for (const [k, v] of Object.entries({ ...x.w, partial: x.partial, curbShare: x.curbShare })) $('#w-' + k).value = v; sums(); },
     copy: async () => { try { await navigator.clipboard.writeText($('#json').textContent); toast('Example copied'); } catch { toast('Copying is blocked here. Select the text instead.'); } },
   };
@@ -158,11 +168,18 @@
       ids.forEach(id => { const u = unit(id); if (kv(id)) setKind(u, kv(id).value); start(u); }); hide(); tab = 'wip'; q = ''; location.hash = ids.length === 1 ? 'unit-' + ids[0] : 'floor'; done(); toast(ids.length === 1 ? `${name(unit(ids[0]))} is now work in process` : `${ids.length} jobs started`); },
     hold: (v, f) => { const u = unit(f.dataset.id); u.hold = { reason: v.reason, note: v.note.trim() }; log(u, `On hold: ${v.reason}${v.note.trim() ? '. ' + v.note.trim() : ''}`); hide(); done(); toast(`${name(u)} is on hold`); },
     project: v => { const number = F.projectNumber(v.number); if (!number || !v.name.trim() || !v.customer.trim()) return errAt('Fill in all three fields.'); if (S.projects.some(p => p.number.toLowerCase() === number.toLowerCase())) return errAt(`${number} is already on the job board.`);
-      const p = { id: 'p' + Date.now().toString(36), number, name: v.name.trim(), customer: v.customer.trim() }; S.projects.push(p); done(); show('unit', p.id); },
+      const p = { id: 'p' + Date.now().toString(36), number, name: v.name.trim(), customer: v.customer.trim() }; S.projects.push(p); log(null, `Project ${number} ${p.name} added`); done(); show('unit', p.id); },
     unit: (v, f) => { const project = f.dataset.id, nm = v.unit.trim(); if (!v.kind) return errAt('Choose Unit, Roof curb or Unit + roof curb.'); if (!nm) return errAt('Enter a unit name.');
       if (S.units.some(u => u.project === project && u.unit.toLowerCase() === nm.toLowerCase())) return errAt(`${nm} already exists in this project.`);
       const u = { id: 'u' + Date.now().toString(36), project, unit: nm, type: v.type, kind: v.kind, due: v.due, parts: {}, by: {}, started: false, reopened: false, hold: null, finished: null, sample: null }; S.units.push(u); log(u, 'Added from the job board'); hide(); done(); toast(`${name(u)} is now on the fabrication floor`); },
+    people: v => { const list = [...S.users.map(u => ({ ...u, name: v[u.id].trim() })), { id: 's' + Date.now().toString(36).replace(/^\D*/, '1'), name: v.new.trim(), role: 'manager' }], bad = m => { $('#perr').textContent = m; }, keep = list.filter(u => u.name);
+      if (!keep.some(u => u.id === S.me)) return bad('You cannot remove yourself. Switch user first.');
+      if (new Set(keep.map(u => u.name.toLowerCase())).size < keep.length) return bad('Each supervisor needs a different name.');
+      const was = S.users, text = keep.map(u => { const o = was.find(x => x.id === u.id); return !o ? `${u.name} added` : o.name !== u.name ? `${o.name} renamed to ${u.name}` : ''; }).concat(was.filter(o => !keep.some(u => u.id === o.id)).map(o => `${o.name} removed`)).filter(Boolean).join(', ');
+      if (text) log(null, 'Supervisors: ' + text); S.users = keep; done(); toast('Names saved'); },
     weights: v => { if (!sums()) { $('#werr').textContent = 'Each list must add up to 100 before you can save.'; return; }
+      const old = { ...S.settings.w, partial: S.settings.partial, curbShare: S.settings.curbShare }, diff = Object.keys(old).filter(k => old[k] !== +v[k]).map(k => `${{ partial: 'Credit for WIP', curbShare: 'Curb share' }[k] || partName(k)} ${old[k]} to ${+v[k]}`);
+      if (diff.length) log(null, 'Weights changed: ' + diff.join(', '));
       S.settings = { ...S.settings, partial: +v.partial, curbShare: +v.curbShare, w: Object.fromEntries(Object.keys(S.settings.w).map(k => [k, +v[k]])) }; done(); toast('Settings saved. All percentages are updated.'); },
   };
 
@@ -171,19 +188,21 @@
   document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (FORMS[f.dataset.f]) FORMS[f.dataset.f](Object.fromEntries(new FormData(f)), f); });
   document.addEventListener('change', e => { const c = e.target.dataset?.c, id = e.target.dataset?.id;
     if (c === 'setpick') { if (e.target.checked) S.picked[id] = structuredClone(unit(id).sample?.parts || {}); else delete S.picked[id]; done(); }
+    if (c === 'who') { who = e.target.value; render(); }
     if (c === 'lpick') { const k = document.getElementById('ks-' + id); if (k) k.hidden = !e.target.checked; } });
   document.addEventListener('input', e => { const i = e.target.id;
     if (i === 'q') { q = e.target.value; $('#cards').innerHTML = cards(); }
     if (i === 'lq') dlg.querySelectorAll('.lr').forEach(r => { r.hidden = !r.dataset.t.includes(e.target.value.trim().toLowerCase()); });
     if (i.startsWith('w-')) sums();
-    window.claude?.hot?.snapshot?.(() => ({ tab, q, step, dialog, vals: [...document.querySelectorAll('dialog input,dialog select,dialog textarea,[data-f=weights] input')].map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value]) })); });
+    window.claude?.hot?.snapshot?.(() => ({ tab, q, step, dialog, vals: [...document.querySelectorAll('dialog input,dialog select,dialog textarea,[data-f=weights] input,[data-f=people] input')].map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value]) })); });
   addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 
-  // A tablet left open overnight still gets the daily question in the morning
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open) greet(); });
+  // On a new day the front page asks who is working again, so nobody's changes go under yesterday's name
+  const newDay = () => { if (!me() || S.day === F.today()) return false; S.me = null; hide(); save(); return true; };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && newDay()) render(); });
 
-  const boot = d => { if (d?.tab in TABS) { tab = d.tab; q = d.q || ''; step = d.step || 1; } render();
-    if (d?.dialog) show(...d.dialog); else greet();
+  const boot = d => { if (d?.tab in TABS) { tab = d.tab; q = d.q || ''; step = d.step || 1; } newDay(); render();
+    if (d?.dialog && me()) show(...d.dialog); else if (me()) greet();
     for (const [id, v] of d?.vals || []) { const x = document.getElementById(id); if (!x) continue; if (typeof v === 'boolean') { x.checked = v; x.dispatchEvent(new Event('change', { bubbles: true })); } else { x.value = v; if (id === 'uk' && v) A.choose({ v }); } }
     if ($('#sum-unit')) sums(); };
   if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
